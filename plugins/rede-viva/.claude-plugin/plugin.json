@@ -1,0 +1,13 @@
+{
+  "name": "rede-viva",
+  "version": "1.0.0",
+  "description": "Gera dashboards Grafana animados (REDE VIVA) a partir do ping ICMP do Zabbix",
+  "author": {
+    "name": "Carlos Tiago",
+    "url": "https://github.com/carlostiago11"
+  },
+  "homepage": "https://github.com/carlostiago11/skill-rede-viva",
+  "repository": "https://github.com/carlostiago11/skill-rede-viva",
+  "license": "MIT",
+  "keywords": ["grafana", "zabbix", "dashboard", "monitoring", "noc"]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "carlostiago11-plugins",
+  "description": "Plugins do Claude Code para monitoramento com Grafana e Zabbix",
+  "owner": {
+    "name": "Carlos Tiago",
+    "url": "https://github.com/carlostiago11"
+  },
+  "plugins": [
+    {
+      "name": "rede-viva",
+      "source": "./plugins/rede-viva",
+      "description": "Gera dashboards Grafana animados (REDE VIVA) a partir do ping ICMP do Zabbix"
+    }
+  ]
+}

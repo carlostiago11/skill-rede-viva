@@ -10,15 +10,37 @@ Skill do Claude Code que cria dashboards Grafana no estilo **REDE VIVA** (painel
 - Python 3 (somente biblioteca padrão). Node é opcional, para testes
 - Claude Code
 
-## Instalar
+## Instalação
+
+### Como plugin (recomendado)
 ```bash
-git clone <url-deste-repositorio> skill-rede-viva
-cp -r skill-rede-viva/rede-viva-dashboard ~/.claude/skills/
+claude plugin marketplace add carlostiago11/skill-rede-viva
+claude plugin install rede-viva@carlostiago11-plugins
+```
+Equivalente dentro do Claude Code:
+```
+/plugin marketplace add carlostiago11/skill-rede-viva
+/plugin install rede-viva@carlostiago11-plugins
+```
+
+### Instalação manual (só a skill)
+```bash
+git clone https://github.com/carlostiago11/skill-rede-viva
+cp -r skill-rede-viva/plugins/rede-viva/skills/rede-viva-dashboard ~/.claude/skills/
 ```
 (ou `.claude/skills/` dentro de um projeto, para uso só nele). Reinicie o Claude Code.
 
-## Usar
+## Uso
 Peça em linguagem natural, por exemplo: *"crie um dashboard REDE VIVA para o grupo de host switches-regionais na pasta de destino"*. A skill pede o que faltar (grupo Zabbix, pasta, tokens) e conduz o processo.
+
+Também dá para chamá-la direto: `/rede-viva:rede-viva-dashboard` (instalada como plugin) ou `/rede-viva-dashboard` (instalação manual).
+
+## Atualizar
+```bash
+claude plugin marketplace update carlostiago11-plugins
+claude plugin update rede-viva@carlostiago11-plugins
+```
+Se preferir, desinstale e instale de novo: `claude plugin uninstall rede-viva@carlostiago11-plugins` e depois `claude plugin install rede-viva@carlostiago11-plugins`.
 
 ## Conectar no servidor Docker (Zabbix e Grafana)
 1. Descubra containers e portas: `docker ps --format '{{.Names}} {{.Ports}}' | grep -Ei 'zabbix|zbx|grafana'`. Exemplo: Zabbix `http://localhost:8090/api_jsonrpc.php`, Grafana `http://localhost:3000`.
@@ -29,14 +51,15 @@ Peça em linguagem natural, por exemplo: *"crie um dashboard REDE VIVA para o gr
 4. Exporte só no terminal, nunca no git: `export ZBX_TOKEN=... GRAFANA_TOKEN=...`
 5. Ajuste o uid do datasource (`--ds-uid`) e a pasta (`--folder-uid`) ao seu Grafana: `GET /api/datasources` e `GET /api/folders`.
 
-Detalhes e solução de erros em `rede-viva-dashboard/references/conexao-docker.md`.
+Detalhes e solução de erros em `plugins/rede-viva/skills/rede-viva-dashboard/references/conexao-docker.md`.
 
 ## Conteúdo
-- `rede-viva-dashboard/SKILL.md` — instruções da skill
-- `assets/templates/` — `orbita.js`
-- `assets/template_camera_intelbras.yaml` — template Zabbix para câmeras Intelbras
-- `scripts/` — `publicar_dashboard.py`, `atualizar_ips.py`, `build_preview.py`, `importar_cameras.py`
-- `references/` — conexão Docker e criação de hosts via CSV
+- `plugins/rede-viva/skills/rede-viva-dashboard/` (dentro dela):
+  - `SKILL.md` — instruções da skill
+  - `assets/templates/` — `orbita.js`
+  - `assets/template_camera_intelbras.yaml` — template Zabbix para câmeras Intelbras
+  - `scripts/` — `publicar_dashboard.py`, `atualizar_ips.py`, `build_preview.py`, `importar_cameras.py`
+  - `references/` — conexão Docker e criação de hosts via CSV
 
 ## Adaptar ao seu ambiente
 O nome do grupo Zabbix (`--grupo`, padrão `cameras-servidor`), o uid do datasource (`--ds-uid`) e o uid da pasta (`--folder-uid`) são parâmetros. Siglas e nomes dos sites ficam no `CFG` do `.js`. O bloco de IPs do template está vazio; gere com `scripts/atualizar_ips.py`.
