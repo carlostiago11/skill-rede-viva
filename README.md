@@ -2,6 +2,8 @@
 
 Skill do Claude Code que cria dashboards Grafana no estilo **REDE VIVA** (painel Business Text com SVG animado): dispositivos ligados a um concentrador central, veias verdes animadas (online), vermelhas (offline) e cinza (sem dados), KPIs e lista FORA DO AR com IP e contador `hh:mm:ss`. Os dados vêm do ping ICMP do Zabbix.
 
+![Dashboard REDE VIVA - Monitoramento de câmeras](docs/camera-dashboard-anon.png)
+
 ## Requisitos
 - Zabbix 7/8 com API e um token de API
 - Grafana 11/12 com o plugin `marcusolsson-dynamictext-panel` (v5+) e o datasource Zabbix (`alexanderzobnin-zabbix-datasource`)
