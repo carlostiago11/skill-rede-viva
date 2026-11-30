@@ -1,0 +1,165 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: 79731e7a8e2648ffb806b3fa8956e712
+      name: Templates/Video
+  templates:
+    - uuid: 819610a81656406fbf34ba14e4dab299
+      template: 'Camera Intelbras'
+      name: 'Camera Intelbras'
+      description: 'Cameras Intelbras VIP: ICMP, portas RTSP/web/37777 e info opcional via HTTP. Sem agente.'
+      groups:
+        - name: Templates/Video
+      items:
+        - uuid: 8a56a566c0fe4aa0be3ff1d4606ff1c8
+          name: 'Ping ICMP'
+          type: SIMPLE
+          key: 'icmpping'
+          delay: 30s
+          history: 7d
+          trends: 30d
+          description: '1 = responde, 0 = sem resposta'
+          tags:
+            - tag: component
+              value: rede
+        - uuid: 3f00d02912e04beb904e3475e76c3929
+          name: 'Perda de pacotes ICMP'
+          type: SIMPLE
+          key: 'icmppingloss[,5]'
+          delay: 1m
+          history: 30d
+          trends: 365d
+          value_type: FLOAT
+          units: '%'
+          tags:
+            - tag: component
+              value: rede
+        - uuid: 1d11b959e86f47c5aca056ac60f35241
+          name: 'Tempo de resposta ICMP'
+          type: SIMPLE
+          key: 'icmppingsec[,5]'
+          delay: 1m
+          history: 30d
+          trends: 365d
+          value_type: FLOAT
+          units: 's'
+          tags:
+            - tag: component
+              value: rede
+        - uuid: 5907ecdf6c9141c9ad82e7584fe8a79c
+          name: 'Porta RTSP 554'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,554]'
+          delay: 1m
+          history: 30d
+          trends: 90d
+          description: '1 = porta aberta'
+          tags:
+            - tag: component
+              value: video
+        - uuid: c0d4aef2478e4edb8874e9da281a0ddc
+          name: 'Porta web 80'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,80]'
+          delay: 1m
+          history: 30d
+          trends: 90d
+          description: '1 = porta aberta'
+          tags:
+            - tag: component
+              value: web
+        - uuid: 84c49d29cf0c4714a2498900ccfea2cd
+          name: 'Porta Intelbras 37777'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,37777]'
+          delay: 1m
+          history: 30d
+          trends: 90d
+          description: '1 = porta aberta'
+          tags:
+            - tag: component
+              value: video
+        - uuid: 7303f628c40d4b93b827a499c672a276
+          name: 'Informacoes do equipamento (magicBox)'
+          type: HTTP_AGENT
+          key: camera.sysinfo
+          delay: 1h
+          history: 7d
+          trends: '0'
+          value_type: TEXT
+          status: DISABLED
+          description: 'Habilitar apos definir USER e PASS. Retorna deviceType, serialNumber etc.'
+          url: 'http://{HOST.CONN}/cgi-bin/magicBox.cgi?action=getSystemInfo'
+          authtype: DIGEST
+          username: '{$CAM.USER}'
+          password: '{$CAM.PASS}'
+          timeout: 10s
+          tags:
+            - tag: component
+              value: inventario
+      tags:
+        - tag: class
+          value: video
+        - tag: vendor
+          value: intelbras
+      macros:
+        - macro: '{$CAM.ICMP.LOSS.WARN}'
+          value: '20'
+          description: 'Perda de pacotes (%) para alerta'
+        - macro: '{$CAM.ICMP.RESP.WARN}'
+          value: '0.3'
+          description: 'Tempo de resposta (s) para alerta'
+        - macro: '{$CAM.USER}'
+          description: 'Usuario da camera (HTTP digest)'
+        - macro: '{$CAM.PASS}'
+          type: SECRET_TEXT
+          description: 'Senha da camera (HTTP digest)'
+  triggers:
+    - uuid: 29e70f34f27b441cb5cc007c1b2a7eeb
+      expression: 'max(/Camera Intelbras/icmpping,#3)=0'
+      name: 'Camera sem resposta ICMP'
+      priority: HIGH
+      description: 'Sem resposta a 3 pings consecutivos'
+      tags:
+        - tag: scope
+          value: availability
+    - uuid: a434519102cf4a59ac2a3f2fd0959091
+      expression: 'min(/Camera Intelbras/icmppingloss[,5],5m)>{$CAM.ICMP.LOSS.WARN}'
+      name: 'Perda de pacotes alta'
+      priority: WARNING
+      dependencies:
+        - name: 'Camera sem resposta ICMP'
+          expression: 'max(/Camera Intelbras/icmpping,#3)=0'
+      tags:
+        - tag: scope
+          value: availability
+    - uuid: 3fe78c1fa5c046b0925f312b6d8e41a4
+      expression: 'avg(/Camera Intelbras/icmppingsec[,5],10m)>{$CAM.ICMP.RESP.WARN}'
+      name: 'Latencia alta'
+      priority: INFO
+      dependencies:
+        - name: 'Camera sem resposta ICMP'
+          expression: 'max(/Camera Intelbras/icmpping,#3)=0'
+      tags:
+        - tag: scope
+          value: performance
+    - uuid: bbe5f08b6685409b96035731307cbc6e
+      expression: 'max(/Camera Intelbras/net.tcp.service[tcp,,554],#3)=0'
+      name: 'RTSP 554 indisponivel'
+      priority: AVERAGE
+      dependencies:
+        - name: 'Camera sem resposta ICMP'
+          expression: 'max(/Camera Intelbras/icmpping,#3)=0'
+      tags:
+        - tag: scope
+          value: availability
+    - uuid: e2c49b626fbb4d188fe2eb06698301dc
+      expression: 'max(/Camera Intelbras/net.tcp.service[tcp,,80],#3)=0'
+      name: 'Web 80 indisponivel'
+      priority: WARNING
+      dependencies:
+        - name: 'Camera sem resposta ICMP'
+          expression: 'max(/Camera Intelbras/icmpping,#3)=0'
+      tags:
+        - tag: scope
+          value: availability
