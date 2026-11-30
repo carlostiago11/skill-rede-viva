@@ -1,6 +1,6 @@
 {
   "name": "rede-viva",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Gera dashboards Grafana animados (REDE VIVA) a partir do ping ICMP do Zabbix",
   "author": {
     "name": "Carlos Tiago",

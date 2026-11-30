@@ -1,6 +1,14 @@
 ---
 name: rede-viva-dashboard
-description: Cria dashboards Grafana no estilo "REDE VIVA" (painel Business Text com SVG animado) mostrando dispositivos de rede ligados a um concentrador central, com veias verdes animadas (online), vermelhas (offline), cinza (sem dados), KPIs e lista FORA DO AR com IP e contador hh:mm:ss. Também cria os hosts no Zabbix a partir de CSV. Use sempre que o usuário pedir um novo dashboard "rede viva", "órbita", "concentrador/rack com câmeras", pedir para clonar/adaptar o layout do REDE VIVA · CÂMERAS para outro grupo (ex.: switches, nobreaks, rádios, firewalls), importar hosts de câmeras de CSV para o Zabbix, ou publicar/atualizar esses dashboards no Grafana (inclusive em Docker), mesmo que ele não cite a skill.
+description: >-
+  Cria dashboards Grafana no estilo "REDE VIVA" (painel Business Text com SVG animado) mostrando
+  dispositivos de rede ligados a um concentrador central, com veias verdes animadas (online),
+  vermelhas (offline), cinza (sem dados), KPIs e lista FORA DO AR com IP e contador hh:mm:ss. Também
+  cria os hosts no Zabbix a partir de CSV. Use sempre que o usuário pedir um novo dashboard "rede
+  viva", "órbita", "concentrador/rack com câmeras", pedir para clonar/adaptar o layout do REDE VIVA ·
+  CÂMERAS para outro grupo (ex.: switches, nobreaks, rádios, firewalls), importar hosts de câmeras de
+  CSV para o Zabbix, ou publicar/atualizar esses dashboards no Grafana (inclusive em Docker), mesmo
+  que ele não cite a skill.
 ---
 
 # REDE VIVA — dashboards de topologia no Grafana (Zabbix + Business Text)
