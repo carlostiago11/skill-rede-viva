@@ -21,6 +21,8 @@ ap.add_argument("--grupo", default="cameras-servidor")
 ap.add_argument("--item-regex", default="/^(Ping ICMP|ICMP: ICMP ping|ICMP ping)$/")
 ap.add_argument("--ds-uid", required=True, help="uid do datasource Zabbix (GET /api/datasources)")
 ap.add_argument("--refresh", default="30s")
+ap.add_argument("--tags", default="rede-viva", help="tags separadas por vírgula")
+ap.add_argument("--height", type=int, default=20, help="altura do painel em linhas da grade (active-directory.js: 26)")
 ap.add_argument("--from", dest="tfrom", default="now-6h")
 ap.add_argument("--message", default="publicado pela skill rede-viva-dashboard")
 ap.add_argument("--force", action="store_true", help="sobrescreve mesmo se a versão ao vivo diferir da anterior")
@@ -33,7 +35,7 @@ js = open(a.js, encoding="utf-8").read()
 ds = {"type": "alexanderzobnin-zabbix-datasource", "uid": a.ds_uid}
 
 panel = {
-    "datasource": ds, "gridPos": {"h": 20, "w": 24, "x": 0, "y": 0}, "id": 1,
+    "datasource": ds, "gridPos": {"h": a.height, "w": 24, "x": 0, "y": 0}, "id": 1,
     "options": {"afterRender": js, "content": "", "contentPartials": [], "defaultContent": "",
                 "externalStyles": [], "helpers": "", "renderMode": "allRows", "styles": ""},
     "targets": [{

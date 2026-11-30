@@ -56,7 +56,7 @@ Detalhes e solução de erros em `plugins/rede-viva/skills/rede-viva-dashboard/r
 ## Conteúdo
 - `plugins/rede-viva/skills/rede-viva-dashboard/` (dentro dela):
   - `SKILL.md` — instruções da skill
-  - `assets/templates/` — `orbita.js`
+  - `assets/templates/` — `orbita.js` (REDE VIVA: dispositivos ↔ concentrador) e `active-directory.js` (Active Directory: floresta + DCs, tons de verde)
   - `assets/template_camera_intelbras.yaml` — template Zabbix para câmeras Intelbras
   - `scripts/` — `publicar_dashboard.py`, `atualizar_ips.py`, `build_preview.py`, `importar_cameras.py`
   - `references/` — conexão Docker e criação de hosts via CSV
