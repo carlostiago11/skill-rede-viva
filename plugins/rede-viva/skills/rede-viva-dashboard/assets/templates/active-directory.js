@@ -20,7 +20,7 @@ const CFG = {
   ],
   // Ordem dos sites no anel (sentido horário a partir do topo).
   SITE_ORDER: ['SP1', 'SP2', 'SP3'],
-  NAMES: { HQ: 'Matriz', SP1: 'Site 1', SP2: 'Site 2', SP3: 'Site 3' },   // sigla -> nome legível
+  NAMES: { HQ: 'Matriz', SP1: 'Site 1', SP2: 'Site 2', SP3: 'Site 3' },
 
   STALE_MS: 45 * 60 * 1000,   // itens coletam a cada 5 min (30 min de madrugada): >45 min = SEM DADOS
   WARN_PENDING: 20,           // operações de replicação pendentes (DRA) que viram alerta
@@ -58,7 +58,7 @@ function fmtOffset(us) { const a = Math.abs(us); return a >= 1e6 ? f1(us / 1e6) 
 const now = Date.now();
 const series = (context.panelData && context.panelData.series) || [];
 const byHost = {};
-CFG.HOSTS.forEach(h => { byHost[h.host.toLowerCase()] = Object.assign({ m: {}, svc: {}, fresh: false, last: 0 }, h); });
+CFG.HOSTS.forEach(h => { byHost[h.host.toLowerCase()] = Object.assign({ m: {}, svc: {}, h: {}, fresh: false, last: 0 }, h); });
 
 function lastValid(f, times) {
   const vals = arr(f.values);
@@ -67,6 +67,11 @@ function lastValid(f, times) {
     if (x !== null && x !== undefined && x !== '' && !(typeof x === 'number' && isNaN(x))) return { v: x, t: times[i] != null ? Number(times[i]) : null };
   }
   return null;
+}
+function allValid(f, times) {
+  const out = [], vals = arr(f.values);
+  vals.forEach((x, i) => { if (x !== null && x !== undefined && x !== '' && !(typeof x === 'number' && isNaN(x)) && times[i] != null) out.push({ t: Number(times[i]), v: Number(x) }); });
+  return out;
 }
 function svcOk(v) {                       // service.info[...,state]: 0 = Running
   if (typeof v === 'string') { const s = v.trim().toLowerCase(); if (/^(running|0)$/.test(s)) return true; return false; }
@@ -86,7 +91,7 @@ series.forEach(s => {
     const sm = /^ADDS: "([^"]+)"/.exec(item);
     if (sm && /Service State$/.test(item)) { d.svc[sm[1]] = { ok: svcOk(lv.v), fresh }; return; }
     const num = Number(lv.v);
-    const put = (k) => { d.m[k] = { v: num, fresh }; };
+    const put = (k) => { d.m[k] = { v: num, fresh }; d.h[k] = allValid(f, times); };
     if (/LDAP Port is running/.test(item)) put('ldap');
     else if (/LDAP Client Sessions/.test(item)) put('sessions');
     else if (/LDAP Searches/.test(item)) put('searches');
@@ -133,6 +138,40 @@ const totals = {
   maxOff: dcs.reduce((a, d) => (d.m.offset && d.m.offset.fresh && Math.abs(d.m.offset.v) > Math.abs(a) ? d.m.offset.v : a), 0),
   haveOff: dcs.some(d => d.m.offset && d.m.offset.fresh),
 };
+const fmtN = x => (x >= 1000 ? f1(x / 1000) + 'k' : String(Math.round(x)));
+function bucketSeries(keys, mode, absv) {           // 24 pontos de 15 min nas últimas 6 h (valor mantido entre coletas)
+  const NB = 24, span = 6 * 3600e3, t0 = now - span, step = span / NB, out = new Array(NB).fill(null);
+  dcs.forEach(d => {
+    if (!d.fresh) return;
+    const pts = keys.map(k => d.h[k] || []);
+    if (!pts.some(p => p.length)) return;
+    for (let b = 0; b < NB; b++) {
+      const tb = t0 + (b + 1) * step; let hv = 0, any = false;
+      pts.forEach(p => { for (let j = p.length - 1; j >= 0; j--) if (p[j].t <= tb) { hv += absv ? Math.abs(p[j].v) : p[j].v; any = true; break; } });
+      if (any) out[b] = mode === 'max' ? Math.max(out[b] === null ? -Infinity : out[b], hv) : (out[b] || 0) + hv;
+    }
+  });
+  return out;
+}
+const sh = d => String(d && d.host || d);
+const fr = (d, k) => (d.m[k] && d.m[k].fresh ? d.m[k].v : null);
+function worst(k, abs) {
+  let host = null, val = 0, sum = 0, n = 0;
+  dcs.forEach(d => { const v = fr(d, k); if (v === null) return; sum += v; n++; if (host === null || (abs ? Math.abs(v) : v) > (abs ? Math.abs(val) : val)) { host = d; val = v; } });
+  return { host, val, sum, n };
+}
+const wp = worst('pending'), wo = worst('offset', true), wb = worst('bind');
+const sumK = k => dcs.reduce((a, d) => a + (fr(d, k) || 0), 0);
+const P = {
+  pendHost: wp.host && wp.host.host, pendMax: wp.val, pendSum: wp.sum, spPend: bucketSeries(['pending'], 'sum', false),
+  offHost: wo.host && wo.host.host, offMax: wo.val, spOff: bucketSeries(['offset'], 'max', true),
+  bindHost: wb.host && wb.host.host, bindMax: wb.val, bindAvg: wb.n ? wb.sum / wb.n : 0,
+  krb: sumK('krb'), ntlm: sumK('ntlm'), spAuth: bucketSeries(['krb', 'ntlm'], 'sum', false),
+  sess: sumK('sessions'), srch: sumK('searches'), dns: sumK('dns'),
+};
+P.auth = P.krb + P.ntlm; P.ntlmPct = P.auth > 0 ? P.ntlm / P.auth * 100 : 0;
+P.authHave = dcs.some(d => fr(d, 'krb') !== null || fr(d, 'ntlm') !== null);
+P.loadHave = dcs.some(d => fr(d, 'sessions') !== null || fr(d, 'searches') !== null || fr(d, 'dns') !== null);
 const health = known ? Math.round((cnt.ok + cnt.warn * 0.5) / known * 100) : null;
 const overall = known === 0 ? 'nd' : cnt.crit > 0 ? 'crit' : cnt.warn > 0 ? 'warn' : 'ok';
 const STC = { ok: C.ok, warn: C.warn, crit: C.crit, nd: C.nd };
@@ -140,7 +179,7 @@ const STT = { ok: 'SAUDÁVEL', warn: 'ATENÇÃO', crit: 'CRÍTICO', nd: 'SEM DAD
 
 /* ------------- 2. assinatura: se nada mudou, não mexe no DOM -------------- */
 const sig = dcs.map(d => [d.host, d.st, d.svcBad.join('+'), d.m.pending ? d.m.pending.v : '', d.reasons.join('|'), Math.round(d.activity * 10)].join(':')).join(';')
-  + '#' + (totals.svcOk + '/' + totals.svcAll) + totals.maxOff;
+  + '#' + [P.pendHost, P.pendMax, P.pendSum, P.offHost, Math.round(P.offMax), P.bindHost, Math.round(P.bindMax), Math.round(P.auth), Math.round(P.ntlmPct), P.sess, Math.round(P.srch), Math.round(P.dns), known].join(',');
 if (el.__sig === sig && el.__svg && el.contains(el.__svg)) {
   if (el.__clock) el.__clock.textContent = 'atualizado ' + clock();
   return;
@@ -346,67 +385,83 @@ mk('text', { y: 104, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 80
 }
 
 /* ----- painel lateral de vidro ----- */
-const PX = 1176, PY = 40, PW = 384, PH = 820;
+const PX = 1176, PY = 40, PW = 384, PH = 820, IW = PW - 56, IX = PX + 28;
 mk('rect', { x: PX, y: PY, width: PW, height: PH, rx: 26, fill: 'url(#glass)', stroke: 'rgba(255,255,255,0.16)', 'stroke-width': 1 }, svg);
 mk('rect', { x: PX + 0.5, y: PY + 0.5, width: PW - 1, height: 4, rx: 2, fill: 'url(#rim)', opacity: 0.9 }, svg);
-mk('text', { x: PX + 28, y: PY + 46, 'font-size': 11, 'font-weight': 700, 'letter-spacing': 4, fill: C.dim }, svg, 'SAÚDE DO DIRETÓRIO');
-// anel grande
-{
-  const g = mk('g', { transform: `translate(${PX + 100},${PY + 150})` }, svg);
-  mk('circle', { r: 58, fill: 'none', stroke: 'rgba(255,255,255,0.09)', 'stroke-width': 11 }, g);
-  if (health !== null) {
-    const frac = Math.max(0.004, Math.min(0.9999, health / 100));
-    mk('path', { d: arcPath(58, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * frac), fill: 'none', stroke: cc, 'stroke-width': 11, 'stroke-linecap': 'round', filter: 'url(#gl-s)' }, g);
-  }
-  mk('text', { y: 8, 'text-anchor': 'middle', 'font-size': 30, 'font-weight': 800, fill: C.text }, g, health === null ? '—' : health + '%');
-  mk('text', { x: 98, y: -14, 'font-size': 20, 'font-weight': 800, fill: cc }, g, STT[overall]);
-  mk('text', { x: 98, y: 6, 'font-size': 12, fill: C.dim }, g, `${known} de ${dcs.length} DCs com leitura`);
-  mk('text', { x: 98, y: 24, 'font-size': 12, fill: C.dim }, g, `${cnt.ok} ok · ${cnt.warn} atenção · ${cnt.crit} crítico`);
-}
-// blocos de KPI
-function tile(x, y, w, label, value, sub, col) {
-  mk('rect', { x, y, width: w, height: 74, rx: 16, fill: 'rgba(255,255,255,0.045)', stroke: 'rgba(255,255,255,0.10)' }, svg);
-  mk('text', { x: x + 16, y: y + 22, 'font-size': 10, 'font-weight': 700, 'letter-spacing': 2.5, fill: C.dim }, svg, label);
-  mk('text', { x: x + 16, y: y + 53, 'font-size': 26, 'font-weight': 800, fill: col || C.text }, svg, value);
-  if (sub) mk('text', { x: x + w - 14, y: y + 66, 'text-anchor': 'end', 'font-size': 10, fill: C.dim }, svg, sub);
-}
-const TW = (PW - 28 * 2 - 12) / 2, TX = PX + 28, TY = PY + 238;
-const ldapBad = totals.ldapKnown && totals.ldapUp < totals.ldapKnown;
-tile(TX, TY, TW, 'LDAP ATIVO', totals.ldapKnown ? `${totals.ldapUp}/${totals.ldapKnown}` : '—', 'porta 389', totals.ldapKnown ? (ldapBad ? C.crit : C.ok) : C.nd);
-tile(TX + TW + 12, TY, TW, 'SERVIÇOS', totals.svcAll ? `${totals.svcOk}/${totals.svcAll}` : '—', 'em execução', totals.svcAll ? (totals.svcOk < totals.svcAll ? C.warn : C.ok) : C.nd);
-tile(TX, TY + 86, TW, 'REPLICAÇÃO', known ? String(totals.pending) : '—', 'pendentes', totals.pending >= CFG.WARN_PENDING ? C.warn : (known ? C.ok : C.nd));
-tile(TX + TW + 12, TY + 86, TW, 'KERBEROS', known ? f1(totals.krb) : '—', 'auth/s', known ? C.lime : C.nd);
-tile(TX, TY + 172, TW * 2 + 12, 'MAIOR DESVIO DE HORA', totals.haveOff ? fmtOffset(totals.maxOff) : '—',
-  'relógio W32Time', totals.haveOff ? (Math.abs(totals.maxOff) >= CFG.WARN_OFFSET_US ? C.warn : C.ok) : C.nd);
+mk('text', { x: IX, y: PY + 40, 'font-size': 11, 'font-weight': 700, 'letter-spacing': 4, fill: C.dim }, svg, 'PAINEL OPERACIONAL');
 
-// lista de atenção
-const LY = TY + 276;
-mk('text', { x: PX + 28, y: LY, 'font-size': 11, 'font-weight': 700, 'letter-spacing': 4, fill: C.dim }, svg, 'ATENÇÃO');
+function card(y, h, label) {
+  mk('rect', { x: IX, y, width: IW, height: h, rx: 16, fill: 'rgba(255,255,255,0.045)', stroke: 'rgba(255,255,255,0.10)' }, svg);
+  mk('text', { x: IX + 16, y: y + 21, 'font-size': 10, 'font-weight': 700, 'letter-spacing': 2.5, fill: C.dim }, svg, label);
+}
+function spark(vals, x, y, w, h, col) {
+  const pts = vals.map((v, i) => (v === null ? null : [i, v])).filter(Boolean);
+  if (pts.length < 2) return;
+  const mn = Math.min.apply(null, pts.map(p => p[1])), mx = Math.max.apply(null, pts.map(p => p[1])), rg = mx - mn;
+  const X = i => x + i / (vals.length - 1) * w, Y = v => rg === 0 ? y + h / 2 : y + h - (v - mn) / rg * h;
+  const line = pts.map((p, k) => (k ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ');
+  mk('path', { d: line + ` L${X(pts[pts.length - 1][0]).toFixed(1)},${y + h} L${X(pts[0][0]).toFixed(1)},${y + h} Z`, fill: col, opacity: 0.14 }, svg);
+  mk('path', { d: line, fill: 'none', stroke: col, 'stroke-width': 1.6, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+  const l = pts[pts.length - 1];
+  mk('circle', { cx: X(l[0]), cy: Y(l[1]), r: 2.6, fill: col, filter: 'url(#gl-s)' }, svg);
+  mk('text', { x: x + w, y: y + h + 12, 'text-anchor': 'end', 'font-size': 8.5, fill: C.dim }, svg, '6 h');
+}
+function metric(y, label, value, unit, sub, col, sp, desc) {
+  card(y, 86, label);
+  mk('text', { x: IX + 16, y: y + 47, 'font-size': 24, 'font-weight': 800, fill: col }, svg, value);
+  if (unit) mk('text', { x: IX + 24 + String(value).length * 15.5, y: y + 47, 'font-size': 11, fill: C.dim }, svg, unit);
+  mk('text', { x: IX + 16, y: y + 63, 'font-size': 10.5, fill: C.dim }, svg, sub.length > 34 ? sub.slice(0, 33) + '…' : sub);
+  mk('text', { x: IX + 16, y: y + 78, 'font-size': 9.5, 'font-style': 'italic', fill: C.dim, opacity: 0.85 }, svg, desc);
+  if (sp) spark(sp, IX + IW - 124, y + 16, 108, 28, col);
+}
+
+// 1. cobertura da coleta
+{
+  const y = PY + 56;
+  card(y, 66, 'COLETA');
+  const cc2 = known === dcs.length ? C.ok : known === 0 ? C.nd : C.warn;
+  mk('text', { x: IX + 16, y: y + 50, 'font-size': 24, 'font-weight': 800, fill: cc2 }, svg, `${known}/${dcs.length}`);
+  mk('text', { x: IX + 24 + String(known + '/' + dcs.length).length * 15.5, y: y + 50, 'font-size': 11, fill: C.dim }, svg, 'DCs com dados');
+  const n = dcs.length, tw = Math.min(10, (IW - 32 - (n - 1) * 3) / n), x0 = IX + IW - 16 - (n * (tw + 3) - 3);
+  dcs.forEach((d, i) => mk('rect', { x: x0 + i * (tw + 3), y: y + 12, width: tw, height: 8, rx: 3, fill: STC[d.st], opacity: d.st === 'nd' ? 0.35 : 0.95 }, svg));
+}
+
+// 2-6. métricas operacionais
+const MY = PY + 56 + 66 + 8, MS = 92;
+const colRepl = P.pendMax >= CFG.CRIT_PENDING ? C.crit : P.pendMax >= CFG.WARN_PENDING ? C.warn : known ? C.ok : C.nd;
+metric(MY, 'REPLICAÇÃO', P.pendHost ? String(P.pendMax) : '—', P.pendHost ? 'pend. no pior DC' : '',
+  P.pendHost ? `${sh(P.pendHost)} · total ${P.pendSum}` : 'sem leitura', P.pendHost ? colRepl : C.nd, P.spPend, 'Alterações do AD ainda não copiadas entre os DCs');
+const colOff = P.offHost ? (Math.abs(P.offMax) >= CFG.CRIT_OFFSET_US ? C.crit : Math.abs(P.offMax) >= CFG.WARN_OFFSET_US ? C.warn : C.ok) : C.nd;
+metric(MY + MS, 'DESVIO DE HORA', P.offHost ? fmtOffset(Math.abs(P.offMax)) : '—', '',
+  P.offHost ? `pior: ${sh(P.offHost)} · limite ${fmtOffset(CFG.WARN_OFFSET_US)}` : 'sem leitura', colOff, P.spOff, 'Relógio do DC fora da hora: acima de 5 min o Kerberos falha');
+const colBind = P.bindHost ? (P.bindMax >= CFG.WARN_BIND_MS ? C.warn : C.ok) : C.nd;
+metric(MY + MS * 2, 'LATÊNCIA DO LDAP (BIND)', P.bindHost ? Math.round(P.bindMax) + ' ms' : '—', '',
+  P.bindHost ? `pior: ${sh(P.bindHost)} · média ${Math.round(P.bindAvg)} ms` : 'sem leitura', colBind, null, 'Tempo de uma conexão LDAP autenticar; alto = DC lento');
+const colAuth = P.authHave ? (P.ntlmPct >= 30 ? C.warn : C.lime) : C.nd;
+metric(MY + MS * 3, 'AUTENTICAÇÕES', P.authHave ? f1(P.auth) + '/s' : '—', '',
+  P.authHave ? `NTLM ${Math.round(P.ntlmPct)}% · Kerberos ${f1(P.krb)}/s` : 'sem leitura', colAuth, P.spAuth, 'Logins validados por segundo; NTLM é o protocolo legado');
+metric(MY + MS * 4, 'CARGA DO DIRETÓRIO', P.loadHave ? fmtN(P.sess) : '—', P.loadHave ? 'sessões LDAP' : '',
+  P.loadHave ? `buscas ${fmtN(P.srch)}/s · DNS ${fmtN(P.dns)}/s` : 'sem leitura', P.loadHave ? C.lime : C.nd, null, 'Sessões LDAP abertas, buscas e consultas DNS atendidas');
+
+// lista de atenção (com motivo, ordenada por gravidade)
+const LY = MY + MS * 5 + 20;
+mk('text', { x: IX, y: LY, 'font-size': 11, 'font-weight': 700, 'letter-spacing': 4, fill: C.dim }, svg, 'ATENÇÃO');
 const bad = dcs.filter(d => d.st === 'crit' || d.st === 'warn').sort((a, b) => (a.st === b.st ? 0 : a.st === 'crit' ? -1 : 1));
 const nds = dcs.filter(d => d.st === 'nd');
+const LMAX = Math.min(3, CFG.MAX_OFFLINE_LIST);
 if (!bad.length) {
-  const msg = known === 0 ? 'Nenhum DC com leitura recente' : 'Nenhum DC com alerta';
-  mk('text', { x: PX + 28, y: LY + 32, 'font-size': 14, 'font-weight': 700, fill: known === 0 ? C.nd : C.ok }, svg, msg);
-  if (known === 0) mk('text', { x: PX + 28, y: LY + 52, 'font-size': 11, fill: C.dim }, svg, 'confira a coleta do Zabbix nos DCs');
+  mk('text', { x: IX, y: LY + 30, 'font-size': 14, 'font-weight': 700, fill: known === 0 ? C.nd : C.ok }, svg, known === 0 ? 'Nenhum DC com leitura recente' : 'Nenhum DC com alerta');
+  if (nds.length && known > 0) mk('text', { x: IX, y: LY + 50, 'font-size': 11, fill: C.nd }, svg, `${nds.length} DC(s) sem leitura recente`);
 } else {
-  bad.slice(0, CFG.MAX_OFFLINE_LIST).forEach((d, i) => {
-    const y = LY + 16 + i * 46, col = STC[d.st];
-    mk('rect', { x: PX + 28, y, width: PW - 56, height: 38, rx: 12, fill: 'rgba(255,255,255,0.04)', stroke: col, 'stroke-opacity': 0.45 }, svg);
-    mk('circle', { cx: PX + 46, cy: y + 19, r: 5, fill: col, filter: 'url(#gl-s)' }, svg);
-    mk('text', { x: PX + 60, y: y + 16, 'font-size': 12, 'font-weight': 800, fill: C.text }, svg, d.host);
-    mk('text', { x: PX + 60, y: y + 31, 'font-size': 10.5, fill: C.dim }, svg, d.reasons[0] && d.reasons[0].length > 44 ? d.reasons[0].slice(0, 43) + '…' : (d.reasons[0] || ''));
+  bad.slice(0, LMAX).forEach((d, i) => {
+    const y = LY + 14 + i * 46, col = STC[d.st];
+    mk('rect', { x: IX, y, width: IW, height: 38, rx: 12, fill: 'rgba(255,255,255,0.04)', stroke: col, 'stroke-opacity': 0.45 }, svg);
+    mk('circle', { cx: IX + 18, cy: y + 19, r: 5, fill: col, filter: 'url(#gl-s)' }, svg);
+    mk('text', { x: IX + 32, y: y + 16, 'font-size': 12, 'font-weight': 800, fill: C.text }, svg, sh(d));
+    const rs = d.reasons.join(' · ');
+    mk('text', { x: IX + 32, y: y + 31, 'font-size': 10.5, fill: C.dim }, svg, rs.length > 46 ? rs.slice(0, 45) + '…' : rs);
   });
-  if (bad.length > CFG.MAX_OFFLINE_LIST) mk('text', { x: PX + 28, y: LY + 16 + CFG.MAX_OFFLINE_LIST * 46 + 14, 'font-size': 11, fill: C.dim }, svg, `+ ${bad.length - CFG.MAX_OFFLINE_LIST} outros`);
+  if (bad.length > LMAX) mk('text', { x: IX, y: LY + 14 + LMAX * 46 + 8, 'font-size': 11, fill: C.dim }, svg, `+ ${bad.length - LMAX} outros`);
 }
-if (nds.length && known > 0) mk('text', { x: PX + 28, y: PY + PH - 72, 'font-size': 11, fill: C.nd }, svg, `${nds.length} DC(s) sem leitura recente`);
-
-// legenda + relógio
-{
-  const y = PY + PH - 40; let x = PX + 28;
-  [['ok', 'saudável'], ['warn', 'atenção'], ['crit', 'crítico'], ['nd', 'sem dados']].forEach(([k, t]) => {
-    mk('circle', { cx: x + 4, cy: y - 4, r: 4, fill: STC[k] }, svg);
-    mk('text', { x: x + 13, y: y, 'font-size': 10.5, fill: C.dim }, svg, t); x += 22 + t.length * 6;
-  });
-  el.__clock = mk('text', { x: PX + 28, y: y + 20, 'font-size': 10.5, fill: C.dim }, svg, 'atualizado ' + clock());
-}
+el.__clock = mk('text', { x: IX, y: PY + PH - 16, 'font-size': 10.5, fill: C.dim }, svg, 'atualizado ' + clock());
 el.__cells = cells;
