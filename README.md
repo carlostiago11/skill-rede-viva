@@ -54,15 +54,29 @@ Se preferir, desinstale e instale de novo: `claude plugin uninstall rede-viva@ca
 Detalhes e solução de erros em `plugins/rede-viva/skills/rede-viva-dashboard/references/conexao-docker.md`.
 
 ## Conteúdo
+- `docs/SEGURANCA-SCRIPTS.md` — auditoria de segurança dos scripts
 - `plugins/rede-viva/skills/rede-viva-dashboard/` (dentro dela):
   - `SKILL.md` — instruções da skill
   - `assets/templates/` — `orbita.js` (REDE VIVA: dispositivos ↔ concentrador) e `active-directory.js` (Active Directory: floresta + DCs, tons de verde)
   - `assets/template_camera_intelbras.yaml` — template Zabbix para câmeras Intelbras
-  - `scripts/` — `publicar_dashboard.py`, `atualizar_ips.py`, `build_preview.py`, `importar_cameras.py`
+  - `scripts/` — `publicar_dashboard.py`, `atualizar_ips.py`, `build_preview.py`, `importar_cameras.py`, `verificar_integridade.py`
+  - `SHA256SUMS` — hashes de referência de scripts, templates e YAML
   - `references/` — conexão Docker e criação de hosts via CSV
 
 ## Adaptar ao seu ambiente
 O nome do grupo Zabbix (`--grupo`, padrão `cameras-servidor`), o uid do datasource (`--ds-uid`) e o uid da pasta (`--folder-uid`) são parâmetros. Siglas e nomes dos sites ficam no `CFG` do `.js`. O bloco de IPs do template está vazio; gere com `scripts/atualizar_ips.py`.
+
+## Verificação de segurança
+O JS dos templates roda no navegador de quem abre o dashboard, então confira a integridade da skill **antes de publicar**:
+```bash
+cd plugins/rede-viva/skills/rede-viva-dashboard   # ou ~/.claude/skills/rede-viva-dashboard
+python3 -I scripts/verificar_integridade.py       # saída 0 = OK, 1 = falhou
+```
+O verificador (1) compara o SHA-256 de `scripts/*.py`, `assets/templates/*.js` e `assets/*.yaml` com o `SHA256SUMS` (acusa `ALTERADO`, `AUSENTE`, `NÃO LISTADO`) e (2) faz análise estática: imports e chamadas perigosas nos `.py` (`subprocess`, `eval`, `exec`, `pickle`...) e `eval`, `new Function`, `fetch`, `innerHTML` com conteúdo etc. nos `.js`. Se você alterou algo de propósito, revise o diff e só então rode `--gerar` para regravar o `SHA256SUMS`.
+
+Limite: o hash só prova que o arquivo é o que foi revisado e a análise estática pega padrões conhecidos; não prova ausência de código malicioso.
+
+Boas práticas embutidas nos scripts: tokens só por variável de ambiente; token enviado apenas a `https://` ou `http://localhost` (`PERMITIR_HTTP=1` libera outro HTTP); redirecionamentos recusados; importador em dry-run por padrão e `--apply` aborta se faltar template; republicar um dashboard existente exige `--base <último .js>` (ou `--force`). Relatório completo, com achados e correções: [`docs/SEGURANCA-SCRIPTS.md`](docs/SEGURANCA-SCRIPTS.md).
 
 ## Limitações
 Testado só com DOM simulado em Node e HTML de preview, sem captura em navegador. Hosts novos podem levar até 1 h para aparecer (cache do datasource Zabbix).
