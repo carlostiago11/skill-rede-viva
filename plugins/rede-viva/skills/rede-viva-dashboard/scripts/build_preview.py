@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Gera o preview embutindo o .js (funciona via file://).
-Uso: python3 build_preview.py [arquivo.js] [saida.html]"""
-import pathlib
-d = pathlib.Path(__file__).parent
-import sys
-src = sys.argv[1] if len(sys.argv) > 1 else "rede-viva-cameras.js"
-out = sys.argv[2] if len(sys.argv) > 2 else "preview.html"
-js = (d / src).read_text(encoding="utf-8")
-assert "</script" not in js
+Uso: python3 -I build_preview.py [arquivo.js] [saida.html]
+Caminhos relativos valem a partir do diretório ATUAL."""
+import pathlib, re, sys
+
+src = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "orbita.js")
+out = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "preview.html")
+js = src.read_text(encoding="utf-8")
+# O HTML fecha <script> sem diferenciar maiúsculas; "<!--" também altera o parsing de <script>.
+if re.search(r"</script|<!--", js, re.I):
+    sys.exit(f"{src}: contém '</script' ou '<!--', que quebraria o HTML do preview; recusado")
 html = r'''<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Preview · REDE VIVA · CÂMERAS</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -72,5 +74,5 @@ html = r'''<!doctype html>
   load();
 })();
 </script></body></html>'''
-(d / out).write_text(html.replace("__CODE__", js), encoding="utf-8")
+out.write_text(html.replace("__CODE__", js), encoding="utf-8")
 print(out, "gerado")

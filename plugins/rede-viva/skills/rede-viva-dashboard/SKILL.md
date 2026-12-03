@@ -25,8 +25,8 @@ Reproduz o dashboard **REDE VIVA · CÂMERAS**: dispositivos ligados a um concen
 
 4. **Copiar o .js para uma pasta de trabalho** e editar o objeto `CFG` no topo: `SITE_REGEX` (sigla do site a partir do nome), `NAMES`, `ORDER`, `MAX_INDIVIDUAL`, `MAX_OFFLINE_LIST`, `COLORS`. O ícone é a função `camIcon`; para outro tipo de dispositivo (switch, rádio) troque só o desenho dela.
 5. **Gerar o mapa de IPs** (lista FORA DO AR mostra IP): `ZBX_URL=... ZBX_TOKEN=... python3 -I scripts/atualizar_ips.py meu.js` — reescreve o bloco entre `<IPS-INICIO>` e `<IPS-FIM>`. Adapte a constante `GRUPO` no script para outro grupo. Hosts novos/renomeados ficam com "—" até rodar de novo.
-6. **Testar** sem Grafana: `python3 scripts/build_preview.py meu.js preview.html` gera uma página com cenários de 12/40/150/300 itens e botões de troca de estado. Se houver Node, rode também um teste com DOM simulado (sem erro, sem textos sobrepostos, número de `animateMotion` ≤ `MAX_CELLS`). Diga ao usuário honestamente se não foi possível ver num navegador.
-7. **Publicar**: `scripts/publicar_dashboard.py` (ver `references/conexao-docker.md` para URLs, tokens e cuidados). Se o uid já existe, **leia a versão ao vivo antes** — o usuário edita pela UI.
+6. **Testar** sem Grafana: `python3 -I scripts/build_preview.py meu.js preview.html` (caminhos relativos ao diretório atual) gera uma página com cenários de 12/40/150/300 itens e botões de troca de estado. Se houver Node, rode também um teste com DOM simulado (sem erro, sem textos sobrepostos, número de `animateMotion` ≤ `MAX_CELLS`). Diga ao usuário honestamente se não foi possível ver num navegador.
+7. **Publicar**: `scripts/publicar_dashboard.py` (ver `references/conexao-docker.md` para URLs, tokens e cuidados). Antes de publicar rode `python3 -I scripts/verificar_integridade.py` (deve dar OK). Se o uid já existe, passe `--base <último .js publicado>`: o script só atualiza se o `afterRender` ao vivo for idêntico (o usuário edita pela UI); `--force` sobrescreve mesmo assim.
 8. Entregue: link, o que foi testado e o que não, e lembrete de **revogar os tokens** colados na conversa.
 
 ## Consulta do painel (obrigatória)

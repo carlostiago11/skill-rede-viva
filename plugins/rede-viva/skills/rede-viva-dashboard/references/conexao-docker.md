@@ -12,6 +12,9 @@ Nomes e portas abaixo são exemplos; descubra os seus.
 
 Confirme: `docker ps --format '{{.Names}} {{.Ports}}' | grep -Ei 'zbx|grafana'`. Se a skill rodar em **outra máquina**, use o IP/host do servidor Docker e as portas publicadas (ex.: 8090 e 3000); se uma porta não estiver publicada, `docker inspect <container> | grep IPAddress` ou um túnel `ssh -L`.
 
+## Segurança das conexões
+Os scripts só enviam o token a `https://` ou `http://localhost`; para HTTP em outro host defina `PERMITIR_HTTP=1` (rede confiável) e prefira túnel `ssh -L`. Redirecionamentos HTTP são recusados.
+
 ## Credenciais (nunca gravar em arquivo/skill)
 - **Zabbix**: API token (Users > API tokens). Header `Authorization: Bearer <token>`. Passe por `ZBX_TOKEN`.
 - **Grafana**: token de Service Account com papel Admin/Editor (Administration > Service accounts). Passe por `GRAFANA_TOKEN`. O token do Zabbix NÃO serve no Grafana (401).
@@ -28,8 +31,8 @@ Confirme: `docker ps --format '{{.Names}} {{.Ports}}' | grep -Ei 'zbx|grafana'`.
    Zabbix: `curl -s -H 'Content-Type: application/json-rpc' -H "Authorization: Bearer $ZBX_TOKEN" -d '{"jsonrpc":"2.0","method":"hostgroup.get","params":{"filter":{"name":["cameras-servidor"]}},"id":1}' http://localhost:8090/api_jsonrpc.php`
 2. Gerar IPs: `ZBX_URL=http://localhost:8090/api_jsonrpc.php ZBX_TOKEN=... python3 -I scripts/atualizar_ips.py meu.js`
 3. Dry-run: `python3 -I scripts/publicar_dashboard.py --js meu.js --uid rede-viva-x --title "REDE VIVA · X" --folder-uid <uid-da-pasta> --ds-uid <uid-do-datasource> --dry-run`
-4. Antes de atualizar um uid existente: `GET /api/dashboards/uid/<uid>` e `/api/dashboards/uid/<uid>/versions`; compare o `afterRender` ao vivo com o último que você publicou. Se diferir, o usuário editou: mescle, não sobrescreva.
-5. Publicar: `GRAFANA_URL=http://localhost:3000 GRAFANA_TOKEN=... python3 -I scripts/publicar_dashboard.py --js meu.js --uid ... --title ... --folder-uid ... --ds-uid ...` (sem `--dry-run`).
+4. Antes de atualizar um uid existente: `GET /api/dashboards/uid/<uid>` e `/api/dashboards/uid/<uid>/versions`; compare o `afterRender` ao vivo com o último que você publicou. Se diferir, o usuário editou: mescle, não sobrescreva. O script faz essa checagem com `--base <último .js publicado>` e aborta se diferir (`--force` ignora).
+5. Publicar: `GRAFANA_URL=http://localhost:3000 GRAFANA_TOKEN=... python3 -I scripts/publicar_dashboard.py --js meu.js --uid ... --title ... --folder-uid ... --ds-uid ... [--base ultimo.js]` (sem `--dry-run`).
 6. Conferir dados: `POST /api/ds/query` com a query do painel (ver `scripts/publicar_dashboard.py` para o target) e confirmar séries > 0. Abra `GRAFANA_URL/d/<uid>`.
 
 ## Problemas comuns
