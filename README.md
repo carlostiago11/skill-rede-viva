@@ -57,14 +57,15 @@ Detalhes e solução de erros em `plugins/rede-viva/skills/rede-viva-dashboard/r
 - `docs/SEGURANCA-SCRIPTS.md` — auditoria de segurança dos scripts
 - `plugins/rede-viva/skills/rede-viva-dashboard/` (dentro dela):
   - `SKILL.md` — instruções da skill
-  - `assets/templates/` — `orbita.js` (REDE VIVA: dispositivos ↔ concentrador) e `active-directory.js` (Active Directory: floresta + DCs, tons de verde)
+  - `assets/templates/` — `orbita.js` (REDE VIVA: dispositivos ↔ concentrador), `active-directory.js` (Active Directory: floresta + DCs, tons de verde), `mapa-impressoras.js` (mapa com uma linha por regional + relatório de equipamentos fora do ar com IP e tempo de inatividade) e `nobreaks.js` (monitoramento de nobreaks/UPS: KPIs, um nó por nobreak, indicadores e gráficos de 6 h)
   - `assets/template_camera_intelbras.yaml` — template Zabbix para câmeras Intelbras
+  - `assets/template_impressora.yaml` — template Zabbix para impressoras de rede (ICMP + portas 9100/631/80/443)
   - `scripts/` — `publicar_dashboard.py`, `atualizar_ips.py`, `build_preview.py`, `importar_cameras.py`, `verificar_integridade.py`
   - `SHA256SUMS` — hashes de referência de scripts, templates e YAML
   - `references/` — conexão Docker e criação de hosts via CSV
 
 ## Adaptar ao seu ambiente
-O nome do grupo Zabbix (`--grupo`, padrão `cameras-servidor`), o uid do datasource (`--ds-uid`) e o uid da pasta (`--folder-uid`) são parâmetros. Siglas e nomes dos sites ficam no `CFG` do `.js`. O bloco de IPs do template está vazio; gere com `scripts/atualizar_ips.py`.
+O nome do grupo Zabbix (`--grupo`, padrão `cameras-servidor`), o uid do datasource (`--ds-uid`) e o uid da pasta (`--folder-uid`) são parâmetros. Siglas e nomes dos sites ficam no `CFG` do `.js` (no mapa de impressoras também o contorno e as posições; no de nobreaks, os limites de bateria, carga e autonomia). O bloco de IPs do template está vazio; gere com `scripts/atualizar_ips.py`.
 
 ## Verificação de segurança
 O JS dos templates roda no navegador de quem abre o dashboard, então confira a integridade da skill **antes de publicar**:

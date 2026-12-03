@@ -1,0 +1,145 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: 9a2ff0b88ef54248853f8bd38be79276
+      name: Templates/Impressoras
+  templates:
+    - uuid: fcd975ca057b4a21be14f8225b8a5be9
+      template: 'Impressora de Rede'
+      name: 'Impressora de Rede'
+      description: 'Impressoras de rede: ICMP (disponibilidade, perda, latencia) e portas 9100/631/80/443. Sem agente e sem SNMP.'
+      groups:
+        - name: Templates/Impressoras
+      items:
+        - uuid: 95b77cdfea07427f83c8376097572bc3
+          name: 'Ping ICMP'
+          type: SIMPLE
+          key: 'icmpping'
+          delay: 30s
+          history: 7d
+          trends: 30d
+          description: '1 = responde, 0 = sem resposta'
+          tags:
+            - tag: component
+              value: rede
+        - uuid: 73f4be08b10d4bc886929b5f8de385c7
+          name: 'Perda de pacotes ICMP'
+          type: SIMPLE
+          key: 'icmppingloss[,5]'
+          delay: 1m
+          history: 30d
+          trends: 365d
+          value_type: FLOAT
+          units: '%'
+          tags:
+            - tag: component
+              value: rede
+        - uuid: 38010c0e373f4861a99f6fc0d83ac87c
+          name: 'Tempo de resposta ICMP'
+          type: SIMPLE
+          key: 'icmppingsec[,5]'
+          delay: 1m
+          history: 30d
+          trends: 365d
+          value_type: FLOAT
+          units: 's'
+          tags:
+            - tag: component
+              value: rede
+        - uuid: ccbe450bcac74873a3808c96b3a53d5b
+          name: 'Porta impressao RAW 9100'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,{$IMP.PORTA.RAW}]'
+          delay: 1m
+          history: 30d
+          trends: 90d
+          description: '1 = porta aberta (JetDirect/AppSocket)'
+          tags:
+            - tag: component
+              value: impressao
+        - uuid: 2f726d6adf724fa4adc15794a3b05724
+          name: 'Porta IPP 631'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,631]'
+          delay: 5m
+          history: 30d
+          trends: 90d
+          description: '1 = porta aberta (IPP)'
+          tags:
+            - tag: component
+              value: impressao
+        - uuid: 6ea50f3f2ecf46b887c02bfd6b571008
+          name: 'Porta web 80'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,80]'
+          delay: 5m
+          history: 30d
+          trends: 90d
+          description: '1 = porta aberta'
+          tags:
+            - tag: component
+              value: web
+        - uuid: 6ccdde005fc14479b5dbafff1c97289a
+          name: 'Porta web HTTPS 443'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,443]'
+          delay: 5m
+          history: 30d
+          trends: 90d
+          description: '1 = porta aberta'
+          tags:
+            - tag: component
+              value: web
+      tags:
+        - tag: class
+          value: impressora
+      macros:
+        - macro: '{$IMP.ICMP.LOSS.WARN}'
+          value: '20'
+          description: 'Perda de pacotes (%) para alerta'
+        - macro: '{$IMP.ICMP.RESP.WARN}'
+          value: '0.5'
+          description: 'Tempo de resposta (s) para alerta'
+        - macro: '{$IMP.PORTA.RAW}'
+          value: '9100'
+          description: 'Porta de impressao RAW (JetDirect)'
+  triggers:
+    - uuid: 64626cf69d274f6db6fe8080c33f3362
+      expression: 'max(/Impressora de Rede/icmpping,#3)=0'
+      name: 'Impressora sem resposta ICMP'
+      priority: HIGH
+      description: 'Sem resposta a 3 pings consecutivos'
+      tags:
+        - tag: scope
+          value: availability
+    - uuid: 0da4caaf242a4fc2ab2cbd5a5832197c
+      expression: 'min(/Impressora de Rede/icmppingloss[,5],5m)>{$IMP.ICMP.LOSS.WARN}'
+      name: 'Perda de pacotes alta'
+      priority: WARNING
+      dependencies:
+        - name: 'Impressora sem resposta ICMP'
+          expression: 'max(/Impressora de Rede/icmpping,#3)=0'
+      tags:
+        - tag: scope
+          value: availability
+    - uuid: 5b9abcc355cc450e91adb2a5eb797396
+      expression: 'avg(/Impressora de Rede/icmppingsec[,5],10m)>{$IMP.ICMP.RESP.WARN}'
+      name: 'Latencia alta'
+      priority: INFO
+      dependencies:
+        - name: 'Impressora sem resposta ICMP'
+          expression: 'max(/Impressora de Rede/icmpping,#3)=0'
+      tags:
+        - tag: scope
+          value: performance
+    - uuid: f1cb04ed9f36420db1ec83f0773aa487
+      expression: 'max(/Impressora de Rede/net.tcp.service[tcp,,{$IMP.PORTA.RAW}],#3)=0'
+      name: 'Porta de impressao indisponivel'
+      priority: AVERAGE
+      description: 'Responde ao ping, mas a porta RAW nao aceita conexao (spooler travado ou servico parado)'
+      dependencies:
+        - name: 'Impressora sem resposta ICMP'
+          expression: 'max(/Impressora de Rede/icmpping,#3)=0'
+      tags:
+        - tag: scope
+          value: availability

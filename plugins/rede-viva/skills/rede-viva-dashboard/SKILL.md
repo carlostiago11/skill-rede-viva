@@ -6,7 +6,7 @@ description: >-
   vermelhas (offline), cinza (sem dados), KPIs e lista FORA DO AR com IP e contador hh:mm:ss. Também
   cria os hosts no Zabbix a partir de CSV. Use sempre que o usuário pedir um novo dashboard "rede
   viva", "órbita", "concentrador/rack com câmeras", pedir para clonar/adaptar o layout do REDE VIVA ·
-  CÂMERAS para outro grupo (ex.: switches, nobreaks, rádios, firewalls), ou um dashboard de Active Directory / controladores de domínio (active-directory), importar hosts de câmeras de
+  CÂMERAS para outro grupo (ex.: switches, nobreaks, rádios, firewalls), um dashboard de Active Directory / controladores de domínio (active-directory), um dashboard de nobreaks / UPS (nobreaks), um mapa de impressoras com relatório de inativas (mapa-impressoras), importar hosts de câmeras de
   CSV para o Zabbix, ou publicar/atualizar esses dashboards no Grafana (inclusive em Docker), mesmo
   que ele não cite a skill.
 ---
@@ -22,6 +22,8 @@ Reproduz o dashboard **REDE VIVA · CÂMERAS**: dispositivos ligados a um concen
 3. **Escolher o template visual** em `assets/templates/`:
    - `orbita.js` — padrão. Concentrador (rack) no centro, nós em órbita; ≤24 itens = um ícone por item, acima disso um nó por site com barra de % e um pontinho por item. Painel lateral com KPIs, FORA DO AR, legenda, relógio.
    - `active-directory.js` — **Active Directory / controladores de domínio** (não é ping ICMP). Núcleo "floresta" no centro com os DCs da sede, DCs dos sites em órbita, anel de 11 segmentos por DC (serviços do AD), partículas de replicação, painel de vidro com KPIs e lista ATENÇÃO. Paleta verde, sem azul. Lê o template Zabbix *Active Directory Health Monitor*; veja a seção abaixo.
+   - `mapa-impressoras.js` — **mapa + relatório** (ping ICMP, serve para impressoras, switches, APs...). Contorno de mapa à esquerda, uma linha por regional ligada à "CENTRAL" (linha verde; uma bolinha vermelha viaja pela linha para cada equipamento offline) e, à direita, o relatório FORA DO AR com nome, IP e tempo de inatividade (até 50 itens em 2 colunas). Veja a seção abaixo.
+   - `nobreaks.js` — **nobreaks / UPS** (não é ping: lê bateria, carga, tensões, autonomia e status de saída dos itens SNMP APC do Zabbix). Painel único com KPIs ONLINE/ALERTA/OFFLINE, um nó por nobreak em volta do hexágono central, card de unidades + indicadores, lista EM ATENÇÃO e 3 gráficos de 6 h. Veja a seção abaixo.
 
 4. **Copiar o .js para uma pasta de trabalho** e editar o objeto `CFG` no topo: `SITE_REGEX` (sigla do site a partir do nome), `NAMES`, `ORDER`, `MAX_INDIVIDUAL`, `MAX_OFFLINE_LIST`, `COLORS`. O ícone é a função `camIcon`; para outro tipo de dispositivo (switch, rádio) troque só o desenho dela.
 5. **Gerar o mapa de IPs** (lista FORA DO AR mostra IP): `ZBX_URL=... ZBX_TOKEN=... python3 -I scripts/atualizar_ips.py meu.js` — reescreve o bloco entre `<IPS-INICIO>` e `<IPS-FIM>`. Adapte a constante `GRUPO` no script para outro grupo. Hosts novos/renomeados ficam com "—" até rodar de novo.
@@ -55,3 +57,17 @@ Diferenças em relação às outras variantes:
 - **Validado com dados reais**: `Computed Time Offset` vem em **microssegundos** e `service.info[...,state]` vale **0 = em execução**. O template original traz os itens de serviço como tipo **log**, que o datasource Zabbix não entrega no modo métricas: mude o `value_type` desses itens para **numérico (unsigned)** no template, senão os anéis de serviço ficam sem leitura.
 - Itens não suportados comuns: `ADDS: ATQ Queue Threads Max` usa `{$WINDOWS.LDAP.MAXPOOLTHREADS}`, macro que o template não define (a existente é `{$ADDS.LDAP.MAXPOOLTHREADS}`); corrija o nome na fórmula do item. O painel não depende desse item.
 - Verifique antes se os hosts têm coleta: `item.get` com `lastclock` recente. Se o agente estiver indisponível, o dashboard mostra SEM DADOS (não é erro do painel).
+
+## Variante Mapa de impressoras (`mapa-impressoras.js`)
+- **Consulta**: a padrão (ping ICMP). Publique com `--grupo <grupo-das-impressoras> --tags rede-viva,impressoras --height 24` (proporção 1920×940; o desenho escala para caber, sem rolagem). Para criar os hosts, há o template Zabbix opcional `assets/template_impressora.yaml` (ICMP + portas 9100/631/80/443; o item de ping se chama `Ping ICMP`, que a consulta já casa).
+- **Configuração (`CFG`)**: `TITLE`, `EYEBROW`, `HUB_LABEL` (textos), `SITE_REGEX` (a regional é o 1º trecho do nome do host: `REG1-SEDE-01` → `REG1`), `NAMES` (sigla → nome do local), `POSITIONS` (sigla → `[x, y]` de 0 a 1 dentro do contorno; sem isto as regionais ficam em anel em volta da central), `HUB_POS`, `MAP_POLY` (contorno do território: lista de pontos `[x, y]`; o padrão é um contorno genérico, troque pelo do seu mapa) e `IPS` (gerado por `scripts/atualizar_ips.py`, ajuste a constante `GRUPO` do script).
+- **Visual e regras**: nó e linha verdes quando a regional está toda online; nó vermelho se há offline (a linha continua verde, com bolinhas vermelhas, no máximo 8 por regional e 90 no total). A cor da central: verde com ≥70% online, amarelo abaixo de 70%, vermelho nenhuma online. O relatório lista as mais antigas primeiro, com contador `hh:mm:ss` (`≥` = tempo mínimo, a janela é de 6 h) e "+ N outras" acima de 50.
+- Se o tamanho do painel for pequeno demais, os textos diminuem junto (SVG). Em telas muito pequenas use `?kiosk`.
+
+## Variante Nobreaks (`nobreaks.js`)
+- **Consulta** (obrigatória; o painel só lê o que ela devolve): datasource Zabbix, Group = grupo dos nobreaks, Host `/.*/`, Item regex
+  `/^(APC UPS: )?(Output status|Battery capacity|Battery runtime remaining|Output load|Input voltage|Output voltage|Input frequency|Battery replace indicator|Battery status)$/`, Use trends desligado, intervalo `now-6h`, refresh 30s. Publique com `--grupo <grupo> --item-regex '<regex acima>' --tags rede-viva,nobreaks --height 21`. Para outros templates, ajuste `CFG.ITEMS` (regex por nome do item) e o regex da consulta; itens por fase (modelos trifásicos) têm nomes diferentes e não vêm por padrão.
+- **Configuração (`CFG`)**: limites (`BAT_CRIT`, `BAT_WARN`, `RUNTIME_CRIT_MIN`, `LOAD_WARN`), `CODE_STRIP` (prefixo removido do nome do host, que vira o código do nó), `SITE_REGEX` (sigla do site = 1º trecho do código; só ordena os nós), `NAMES` e `SITE_ORDER` (opcionais), `STALE_MS`.
+- **Estados**: ONLINE = tudo normal; ALERTA = na bateria, bateria/carga/autonomia fora dos limites, bypass, troca de bateria; OFFLINE = nenhum dado do host na janela. O anel da central: verde tudo ok, amarelo atenção com ≥70% ok, vermelho abaixo de 70% ou nenhum ok. Sem dados, os cards mostram "—" (nunca valor inventado). Os gráficos de carga e tensão agregam (máxima/média/mínima) o histórico que a própria consulta devolve, em 24 pontos de 15 min.
+- **Altura 21** (16:9) para caber na página; com `?kiosk` ocupa a tela toda. Até ~40 nobreaks cabem em volta do hexágono; acima disso os rótulos se apertam.
+- O SVG é montado em texto e lido com `DOMParser` (todo valor dinâmico passa por `esc()`), em vez de `innerHTML`, para continuar passando no verificador de integridade.
