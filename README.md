@@ -1,8 +1,34 @@
 # skill-rede-viva
 
-Skill do Claude Code que cria dashboards Grafana no estilo **REDE VIVA** (painel Business Text com SVG animado): dispositivos ligados a um concentrador central, veias verdes animadas (online), vermelhas (offline) e cinza (sem dados), KPIs e lista FORA DO AR com IP e contador `hh:mm:ss`. Os dados vêm do ping ICMP do Zabbix.
+Skill do Claude Code que cria dashboards Grafana no estilo **REDE VIVA** (painel Business Text com SVG animado): dispositivos ligados a um concentrador central, veias verdes animadas (online), vermelhas (offline) e cinza (sem dados), KPIs e lista FORA DO AR com IP e contador `hh:mm:ss`. Os dados vêm do Zabbix.
 
-![Dashboard REDE VIVA - Monitoramento de câmeras](docs/camera-dashboard-anon.png)
+**A skill gera 4 tipos de dashboard**: rede em órbita (ping ICMP), Active Directory, mapa de impressoras com relatório de inativas e monitoramento de nobreaks. Veja [Como pedir cada dashboard](#como-pedir-cada-dashboard).
+
+![REDE VIVA - 4 tipos de dashboard gerados pela skill](docs/skill-linkedin.png)
+
+## Como pedir cada dashboard
+
+Basta descrever o que você quer no Claude Code; a skill é acionada sozinha (ou cite `rede-viva-dashboard`). Diga sempre **o grupo de hosts do Zabbix** e a **pasta do Grafana**, e cole os tokens de API quando ele pedir (revogue-os depois). Se faltar algo, a skill pergunta só o que não souber.
+
+### 1. Rede em órbita (câmeras, switches, rádios, links...)
+Dispositivos em volta de um concentrador central, com veias verdes (online), vermelhas (offline) e cinza (sem dados), KPIs e lista FORA DO AR com IP e contador. Template `orbita.js`.
+> "Crie um dashboard REDE VIVA para o grupo de hosts `Cameras` no Zabbix, na pasta `Infra`. Mostre as câmeras em órbita em volta do concentrador, com a lista de fora do ar com IP."
+
+Para criar os hosts a partir de uma planilha: *"importe os hosts deste CSV no Zabbix e crie o dashboard"*.
+
+### 2. Active Directory
+Floresta no centro com os controladores de domínio em órbita, anel de serviços do AD por DC, replicação, desvio de hora, latência LDAP e autenticações. Template `active-directory.js`, que lê o template Zabbix *Active Directory Health Monitor*.
+> "Crie um dashboard de Active Directory com os DCs do grupo `ServidoresAD`. Quero ver replicação, desvio de hora, LDAP e quais DCs estão em atenção."
+
+### 3. Mapa de impressoras (ou qualquer equipamento com ping)
+Contorno de mapa à esquerda, uma linha por regional ligada à central (bolinha vermelha para cada equipamento offline) e, à direita, o relatório FORA DO AR com nome, IP e tempo de inatividade. Template `mapa-impressoras.js` (e `template_impressora.yaml` para criar os hosts).
+> "Crie um dashboard de mapa de rede das impressoras do grupo `Impressoras`. A regional vem do início do nome do host. À direita, um relatório das impressoras fora do ar com IP e tempo de inatividade."
+
+### 4. Monitoramento de nobreaks (UPS)
+Painel único com KPIs ONLINE/ALERTA/OFFLINE, um nó por nobreak em volta do hexágono central, indicadores e gráficos de 6 h de carga, tensão e autonomia. Template `nobreaks.js` (itens SNMP APC do Zabbix).
+> "Crie um dashboard de monitoramento de nobreaks com o grupo `Nobreaks`, mostrando cada nobreak individualmente, a lista de unidades em atenção e os gráficos de carga, tensão e autonomia."
+
+**Dicas para o pedido:** diga se quer caber na tela sem rolagem (a skill ajusta a altura do painel), as cores desejadas, e, para ajustes depois, peça só a mudança ("troque o verde por azul", "mostre o IP na lista de fora do ar"): ela altera o dashboard existente e preserva o resto.
 
 ## Requisitos
 - Zabbix 7/8 com API e um token de API
